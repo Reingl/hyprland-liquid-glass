@@ -51,8 +51,8 @@ static CRegion damageWithGlassBoxes(Render::CRenderPass* self, const CRegion& da
     auto expandedDamage = damage.copy();
 
     for (const auto& elementData : self->m_passElements) {
-        auto* glass = dynamic_cast<CGlassPassElement*>(elementData->element.get());
-        auto* layerGlass = dynamic_cast<CLayerGlassPassElement*>(elementData->element.get());
+        auto* glass = dynamic_cast<CGlassPassElement*>(elementData.element.get());
+        auto* layerGlass = dynamic_cast<CLayerGlassPassElement*>(elementData.element.get());
         if (!glass && !layerGlass)
             continue;
 
@@ -77,7 +77,7 @@ static CRegion hookRenderPassRender(Render::CRenderPass* self, const CRegion& da
         const float opacity = windowOpacity();
         const float matchedLayerOpacity = layerOpacity();
         for (auto& elementData : self->m_passElements) {
-            auto* surface = dynamic_cast<CSurfacePassElement*>(elementData->element.get());
+            auto* surface = dynamic_cast<CSurfacePassElement*>(elementData.element.get());
             if (surface && surface->m_data.pWindow && !isExcludedWindow(surface->m_data.pWindow)) {
                 // LiquidGlass provides its own sampled blur. Leaving Hyprland's
                 // surface blur enabled can make blur:xray show wallpaper only.
