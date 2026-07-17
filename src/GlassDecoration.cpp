@@ -26,7 +26,7 @@ SDecorationPositioningInfo CGlassDecoration::getPositioningInfo() {
 
 void CGlassDecoration::onPositioningReply(const SDecorationPositioningReply&) {}
 
-void CGlassDecoration::draw(PHLMONITOR monitor, float const& alpha) {
+void CGlassDecoration::draw(PHLMONITOR, float const& alpha) {
     if (!LiquidGlass::g_state || !LiquidGlass::enabled())
         return;
 
@@ -99,14 +99,13 @@ void CGlassDecoration::renderPass(PHLMONITOR monitor, float alpha) {
         std::clamp(static_cast<int>(LiquidGlass::configInt(LiquidGlass::CFG_BLUR_ITERATIONS, LiquidGlass::DEFAULT_BLUR_ITERATIONS)), 1, 5);
     const int viewportWidth = static_cast<int>(monitor->m_transformedSize.x);
     const int viewportHeight = static_cast<int>(monitor->m_transformedSize.y);
-    LiquidGlass::GlassRenderer::blurBackground(m_sampleFramebuffer, blurRadius, blurIterations, sourceGL->getFBID(), viewportWidth, viewportHeight);
+    LiquidGlass::GlassRenderer::blurBackground(m_sampleFramebuffer, m_blurTempFramebuffer, blurRadius, blurIterations, sourceGL->getFBID(), viewportWidth,
+                                               viewportHeight);
 
     const float monitorScale = monitor->m_scale;
     const float cornerRadius = window->rounding() * monitorScale;
-    const float roundingPower = window->roundingPower();
 
-    LiquidGlass::GlassRenderer::applyGlassEffect(m_sampleFramebuffer, source, windowBox, transformedBox, alpha, cornerRadius, roundingPower,
-                                                 m_samplePaddingRatio);
+    LiquidGlass::GlassRenderer::applyGlassEffect(m_sampleFramebuffer, source, windowBox, transformedBox, alpha, cornerRadius, m_samplePaddingRatio);
 }
 
 eDecorationType CGlassDecoration::getDecorationType() {

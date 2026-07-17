@@ -17,6 +17,7 @@ class CGlassPassElement : public IPassElement {
     bool needsLiveBlur() override;
     bool needsPrecomputeBlur() override;
     std::optional<CBox> boundingBox() override;
+    std::optional<CBox> effectBox();
     bool disableSimplification() override;
     bool undiscardable() override;
     ePassElementType type() override;

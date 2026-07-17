@@ -22,6 +22,7 @@ CXXFLAGS ?= -O2 -g
 CXXFLAGS += -fPIC -std=c++23
 LDFLAGS += -shared
 LDLIBS += $(shell $(PKG_CONFIG) --libs hyprland)
+WARNING_CXXFLAGS := -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion
 
 ifneq (,$(findstring g++,$(notdir $(CXX))))
 	CXXFLAGS += --no-gnu-unique
@@ -47,4 +48,8 @@ uninstall:
 clean:
 	rm -rf $(BUILD_DIR) $(TARGET)
 
-.PHONY: all clean install uninstall
+check:
+	$(MAKE) clean
+	$(MAKE) CXXFLAGS="$(CXXFLAGS) $(WARNING_CXXFLAGS)"
+
+.PHONY: all check clean install uninstall

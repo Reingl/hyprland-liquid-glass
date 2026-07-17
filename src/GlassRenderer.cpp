@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstdint>
 #include <string>
 
@@ -31,18 +32,6 @@ static bool ensureFramebuffer(SP<Render::IFramebuffer>& framebuffer, int width, 
         return framebuffer->alloc(width, height, format);
 
     return framebuffer->isAllocated();
-}
-
-static void uploadToneUniforms() {
-    const auto& uniforms = g_state->shaderManager.glassUniforms;
-    const auto& shader = g_state->shaderManager.glassShader;
-
-    shader->setUniformFloat(SHADER_BRIGHTNESS, std::clamp(configFloat(CFG_BRIGHTNESS, DEFAULT_BRIGHTNESS), 0.0F, 2.0F));
-    shader->setUniformFloat(SHADER_CONTRAST, std::clamp(configFloat(CFG_CONTRAST, DEFAULT_CONTRAST), 0.0F, 2.5F));
-    shader->setUniformFloat(SHADER_VIBRANCY, std::clamp(configFloat(CFG_VIBRANCY, DEFAULT_VIBRANCY), 0.0F, 1.0F));
-    glUniform1f(uniforms.saturation, std::clamp(configFloat(CFG_SATURATION, DEFAULT_SATURATION), 0.0F, 2.0F));
-    glUniform1f(uniforms.adaptiveDim, std::clamp(configFloat(CFG_ADAPTIVE_DIM, DEFAULT_ADAPTIVE_DIM), 0.0F, 1.0F));
-    glUniform1f(uniforms.adaptiveBoost, std::clamp(configFloat(CFG_ADAPTIVE_BOOST, DEFAULT_ADAPTIVE_BOOST), 0.0F, 1.0F));
 }
 
 bool sampleBackground(SP<Render::IFramebuffer>& sampleFramebuffer, SP<Render::IFramebuffer> sourceFramebuffer, CBox box, Vector2D& outPaddingRatio,
@@ -112,8 +101,29 @@ bool sampleBackground(SP<Render::IFramebuffer>& sampleFramebuffer, SP<Render::IF
     return true;
 }
 
-void blurBackground(SP<Render::IFramebuffer> sampleFramebuffer, float radius, int iterations, GLuint callerFramebufferID, int viewportWidth,
-                    int viewportHeight) {
+static std::array<GLfloat, 9> gaussianWeights(float radius, int& sampleCount) {
+    std::array<GLfloat, 9> weights{};
+    const float safeRadius = std::max(radius, 0.001F);
+    const float sigma = std::max(safeRadius / 3.0F, 0.001F);
+    sampleCount = std::min(static_cast<int>(std::ceil(safeRadius)), 8);
+
+    weights[0] = 1.0F;
+    float total = weights[0];
+    for (int index = 1; index <= sampleCount; ++index) {
+        const auto slot = static_cast<std::size_t>(index);
+        const float offset = static_cast<float>(index);
+        weights[slot] = std::exp(-(offset * offset) / (2.0F * sigma * sigma));
+        total += 2.0F * weights[slot];
+    }
+
+    for (int index = 0; index <= sampleCount; ++index)
+        weights[static_cast<std::size_t>(index)] /= total;
+
+    return weights;
+}
+
+void blurBackground(SP<Render::IFramebuffer> sampleFramebuffer, SP<Render::IFramebuffer>& tempFramebuffer, float radius, int iterations,
+                    GLuint callerFramebufferID, int viewportWidth, int viewportHeight) {
     auto& shaderManager = g_state->shaderManager;
     if (!sampleFramebuffer || radius <= 0.0F || iterations <= 0 || !shaderManager.initialized())
         return;
@@ -121,12 +131,11 @@ void blurBackground(SP<Render::IFramebuffer> sampleFramebuffer, float radius, in
     const int width = static_cast<int>(sampleFramebuffer->m_size.x);
     const int height = static_cast<int>(sampleFramebuffer->m_size.y);
 
-    auto& blurTempFramebuffer = g_state->blurTempFramebuffer;
-    if (!ensureFramebuffer(blurTempFramebuffer, width, height, sampleFramebuffer->m_drmFormat, "liquidglass-blur-temp"))
+    if (!ensureFramebuffer(tempFramebuffer, width, height, sampleFramebuffer->m_drmFormat, "liquidglass-blur-temp"))
         return;
 
     auto* sampleGL = GLFB(sampleFramebuffer);
-    auto* blurTempGL = GLFB(blurTempFramebuffer);
+    auto* blurTempGL = GLFB(tempFramebuffer);
     if (!sampleGL || !blurTempGL)
         return;
 
@@ -138,8 +147,11 @@ void blurBackground(SP<Render::IFramebuffer> sampleFramebuffer, float radius, in
     auto shader = g_pHyprOpenGL->useShader(shaderManager.blurShader);
     shader->setUniformMatrix3fv(SHADER_PROJ, 1, GL_FALSE, FULLSCREEN_PROJECTION);
     shader->setUniformInt(SHADER_TEX, 0);
-    glUniform1f(uniforms.radius, radius);
-    glBindVertexArray(shader->getUniformLocation(SHADER_SHADER_VAO));
+    int sampleCount = 0;
+    const auto weights = gaussianWeights(radius, sampleCount);
+    glUniform1i(uniforms.sampleCount, sampleCount);
+    glUniform1fv(uniforms.weights, static_cast<GLsizei>(weights.size()), weights.data());
+    glBindVertexArray(static_cast<GLuint>(shader->getUniformLocation(SHADER_SHADER_VAO)));
     g_pHyprOpenGL->setViewport(0, 0, width, height);
     glActiveTexture(GL_TEXTURE0);
 
@@ -150,7 +162,7 @@ void blurBackground(SP<Render::IFramebuffer> sampleFramebuffer, float radius, in
         glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
 
         glBindFramebuffer(GL_FRAMEBUFFER, sampleGL->getFBID());
-        blurTempFramebuffer->getTexture()->bind();
+        tempFramebuffer->getTexture()->bind();
         glUniform2f(uniforms.direction, 0.0F, 1.0F / static_cast<float>(height));
         glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
     }
@@ -161,7 +173,7 @@ void blurBackground(SP<Render::IFramebuffer> sampleFramebuffer, float radius, in
 }
 
 void applyGlassEffect(SP<Render::IFramebuffer> sampleFramebuffer, SP<Render::IFramebuffer> targetFramebuffer, CBox& rawBox, CBox& transformedBox, float alpha,
-                      float cornerRadius, float roundingPower, const Vector2D& paddingRatio, SP<Render::ITexture> maskTexture) {
+                      float cornerRadius, const Vector2D& paddingRatio) {
     if (!sampleFramebuffer || !targetFramebuffer)
         return;
 
@@ -187,16 +199,11 @@ void applyGlassEffect(SP<Render::IFramebuffer> sampleFramebuffer, SP<Render::IFr
     auto shader = g_pHyprOpenGL->useShader(shaderManager.glassShader);
     shader->setUniformMatrix3fv(SHADER_PROJ, 1, GL_FALSE, glMatrix.getMatrix());
     shader->setUniformInt(SHADER_TEX, 0);
-    glUniform1i(uniforms.maskTexture, 1);
-    glUniform1i(uniforms.useMask, maskTexture ? 1 : 0);
     shader->setUniformFloat2(SHADER_FULL_SIZE, static_cast<float>(transformedBox.width), static_cast<float>(transformedBox.height));
     shader->setUniformFloat(SHADER_RADIUS, cornerRadius);
-    shader->setUniformFloat(SHADER_ROUNDING_POWER, roundingPower);
 
     glUniform1f(uniforms.refractionStrength, std::clamp(configFloat(CFG_REFRACTION_STRENGTH, DEFAULT_REFRACTION_STRENGTH), 0.0f, 1.5f));
     glUniform1f(uniforms.chromaticAberration, std::clamp(configFloat(CFG_CHROMATIC_ABERRATION, DEFAULT_CHROMATIC_ABERRATION), 0.0f, 1.5f));
-    glUniform1f(uniforms.fresnelStrength, std::clamp(configFloat(CFG_FRESNEL_STRENGTH, DEFAULT_FRESNEL_STRENGTH), 0.0f, 2.0f));
-    glUniform1f(uniforms.specularStrength, std::clamp(configFloat(CFG_SPECULAR_STRENGTH, DEFAULT_SPECULAR_STRENGTH), 0.0f, 2.0f));
     glUniform1f(uniforms.glassOpacity, std::clamp(configFloat(CFG_GLASS_OPACITY, DEFAULT_GLASS_OPACITY), 0.0f, 1.0f) * alpha);
     glUniform1f(uniforms.edgeThickness, std::clamp(configFloat(CFG_EDGE_THICKNESS, DEFAULT_EDGE_THICKNESS), 0.005f, 0.20f));
     glUniform1f(uniforms.lensDistortion, std::clamp(configFloat(CFG_LENS_DISTORTION, DEFAULT_LENS_DISTORTION), 0.0f, 1.5f));
@@ -207,15 +214,9 @@ void applyGlassEffect(SP<Render::IFramebuffer> sampleFramebuffer, SP<Render::IFr
                 static_cast<float>((tint >> 8U) & 0xFFU) / 255.0F);
     glUniform1f(uniforms.tintAlpha, static_cast<float>(tint & 0xFFU) / 255.0F);
 
-    uploadToneUniforms();
+    shader->setUniformFloat(SHADER_BRIGHTNESS, std::clamp(configFloat(CFG_BRIGHTNESS, DEFAULT_BRIGHTNESS), 0.0F, 2.0F));
 
-    if (maskTexture) {
-        glActiveTexture(GL_TEXTURE1);
-        maskTexture->bind();
-        glActiveTexture(GL_TEXTURE0);
-    }
-
-    glBindVertexArray(shader->getUniformLocation(SHADER_SHADER_VAO));
+    glBindVertexArray(static_cast<GLuint>(shader->getUniformLocation(SHADER_SHADER_VAO)));
     g_pHyprOpenGL->scissor(rawBox);
     glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
     g_pHyprOpenGL->scissor(nullptr);

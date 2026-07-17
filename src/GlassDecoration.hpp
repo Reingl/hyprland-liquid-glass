@@ -27,6 +27,7 @@ class CGlassDecoration : public IHyprWindowDecoration {
   private:
     PHLWINDOWREF m_window;
     SP<Render::IFramebuffer> m_sampleFramebuffer;
+    SP<Render::IFramebuffer> m_blurTempFramebuffer;
     Vector2D m_samplePaddingRatio;
     Vector2D m_lastPosition;
     Vector2D m_lastSize;

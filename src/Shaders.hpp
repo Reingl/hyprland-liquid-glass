@@ -9,29 +9,19 @@ precision highp float;
 in vec2 v_texcoord;
 
 uniform sampler2D tex;
-uniform sampler2D maskTex;
-uniform int useMask;
 uniform vec2 fullSize;
 uniform float radius;
-uniform float roundingPower;
 
 uniform float brightness;
-uniform float contrast;
-uniform float vibrancy;
 
 uniform float refractionStrength;
 uniform float chromaticAberration;
-uniform float fresnelStrength;
-uniform float specularStrength;
 uniform float glassOpacity;
 uniform float edgeThickness;
 uniform vec2 uvPadding;
 uniform vec3 tintColor;
 uniform float tintAlpha;
 uniform float lensDistortion;
-uniform float saturation;
-uniform float adaptiveDim;
-uniform float adaptiveBoost;
 
 layout(location = 0) out vec4 fragColor;
 
@@ -61,11 +51,7 @@ void main() {
     float antialias = max(fwidth(sdf), 0.75);
     float shapeAlpha = 1.0 - smoothstep(-antialias, antialias, sdf);
 
-    float layerMask = 1.0;
-    if (useMask == 1)
-        layerMask = smoothstep(0.18, 0.48, texture(maskTex, v_texcoord).a);
-
-    if (shapeAlpha * layerMask <= 0.001)
+    if (shapeAlpha <= 0.001)
         discard;
 
     float inverseSdf = max(-sdf / minDim, 0.0);
@@ -93,7 +79,7 @@ void main() {
     color = mix(color, color * tintColor, clamp(tintAlpha, 0.0, 1.0));
 
     float materialAlpha = clamp(glassOpacity / 0.78, 0.0, 1.0);
-    fragColor = vec4(clamp(color, 0.0, 1.0), materialAlpha * shapeAlpha * layerMask);
+    fragColor = vec4(clamp(color, 0.0, 1.0), materialAlpha * shapeAlpha);
 }
 )GLSL";
 
@@ -105,32 +91,26 @@ in vec2 v_texcoord;
 
 uniform sampler2D tex;
 uniform vec2 direction;
-uniform float blurRadius;
+uniform int sampleCount;
+uniform float weights[9];
 
 layout(location = 0) out vec4 fragColor;
 
 void main() {
-    float radius = max(blurRadius, 0.001);
-    float sigma = max(radius / 3.0, 0.001);
-    int samples = min(int(ceil(radius)), 8);
-
-    vec4 color = texture(tex, v_texcoord);
-    float total = 1.0;
+    vec4 color = texture(tex, v_texcoord) * weights[0];
 
     for (int i = 1; i <= 8; ++i) {
-        if (i > samples)
+        if (i > sampleCount)
             break;
 
         float x = float(i);
-        float weight = exp(-(x * x) / (2.0 * sigma * sigma));
         vec2 delta = direction * x;
 
-        color += texture(tex, v_texcoord + delta) * weight;
-        color += texture(tex, v_texcoord - delta) * weight;
-        total += 2.0 * weight;
+        color += texture(tex, v_texcoord + delta) * weights[i];
+        color += texture(tex, v_texcoord - delta) * weights[i];
     }
 
-    fragColor = color / total;
+    fragColor = color;
 }
 )GLSL";
 

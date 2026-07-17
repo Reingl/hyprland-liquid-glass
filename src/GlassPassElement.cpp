@@ -20,17 +20,22 @@ std::vector<UP<IPassElement>> CGlassPassElement::draw() {
 }
 
 std::optional<CBox> CGlassPassElement::boundingBox() {
-    if (!m_data.decoration)
-        return std::nullopt;
-
-    const auto owner = m_data.decoration->owner();
+    auto box = effectBox();
     const auto monitor = g_pHyprRenderer->m_renderData.pMonitor.lock();
-    auto box = LiquidGlass::WindowGeometry::computeWindowBox(owner, monitor);
     if (!box || !monitor)
         return std::nullopt;
 
     box->expand(static_cast<double>(LiquidGlass::GlassRenderer::SAMPLE_PADDING_PX) / monitor->m_scale);
     return box;
+}
+
+std::optional<CBox> CGlassPassElement::effectBox() {
+    if (!m_data.decoration)
+        return std::nullopt;
+
+    const auto owner = m_data.decoration->owner();
+    const auto monitor = g_pHyprRenderer->m_renderData.pMonitor.lock();
+    return LiquidGlass::WindowGeometry::computeWindowBox(owner, monitor);
 }
 
 bool CGlassPassElement::needsLiveBlur() {

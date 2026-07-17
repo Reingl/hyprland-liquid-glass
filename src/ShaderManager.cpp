@@ -20,19 +20,12 @@ bool CShaderManager::compileGlassShader() {
     const auto program = glassShader->program();
     glassUniforms.refractionStrength = glGetUniformLocation(program, "refractionStrength");
     glassUniforms.chromaticAberration = glGetUniformLocation(program, "chromaticAberration");
-    glassUniforms.fresnelStrength = glGetUniformLocation(program, "fresnelStrength");
-    glassUniforms.specularStrength = glGetUniformLocation(program, "specularStrength");
     glassUniforms.glassOpacity = glGetUniformLocation(program, "glassOpacity");
     glassUniforms.edgeThickness = glGetUniformLocation(program, "edgeThickness");
     glassUniforms.uvPadding = glGetUniformLocation(program, "uvPadding");
     glassUniforms.tintColor = glGetUniformLocation(program, "tintColor");
     glassUniforms.tintAlpha = glGetUniformLocation(program, "tintAlpha");
-    glassUniforms.maskTexture = glGetUniformLocation(program, "maskTex");
-    glassUniforms.useMask = glGetUniformLocation(program, "useMask");
     glassUniforms.lensDistortion = glGetUniformLocation(program, "lensDistortion");
-    glassUniforms.saturation = glGetUniformLocation(program, "saturation");
-    glassUniforms.adaptiveDim = glGetUniformLocation(program, "adaptiveDim");
-    glassUniforms.adaptiveBoost = glGetUniformLocation(program, "adaptiveBoost");
 
     return true;
 }
@@ -45,7 +38,8 @@ bool CShaderManager::compileBlurShader() {
 
     const auto program = blurShader->program();
     blurUniforms.direction = glGetUniformLocation(program, "direction");
-    blurUniforms.radius = glGetUniformLocation(program, "blurRadius");
+    blurUniforms.sampleCount = glGetUniformLocation(program, "sampleCount");
+    blurUniforms.weights = glGetUniformLocation(program, "weights[0]");
 
     return true;
 }

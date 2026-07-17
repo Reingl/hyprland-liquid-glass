@@ -1,7 +1,6 @@
 #pragma once
 
 #include <hyprland/src/desktop/view/LayerSurface.hpp>
-#include <hyprland/src/render/Texture.hpp>
 #include <hyprland/src/render/pass/PassElement.hpp>
 
 #include "Globals.hpp"
@@ -11,7 +10,6 @@ class CLayerGlassPassElement : public IPassElement {
     struct SLayerGlassPassData {
         PHLLS layer;
         LiquidGlass::SLayerGlassState* state = nullptr;
-        SP<Render::ITexture> maskTexture;
         float alpha = 1.0F;
     };
 
@@ -23,6 +21,7 @@ class CLayerGlassPassElement : public IPassElement {
     bool disableSimplification() override;
     bool undiscardable() override;
     std::optional<CBox> boundingBox() override;
+    std::optional<CBox> effectBox();
     ePassElementType type() override;
 
     const char* passName() override {

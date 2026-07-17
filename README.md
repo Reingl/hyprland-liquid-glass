@@ -86,9 +86,9 @@ The default values are calibrated to ShojiWM's liquid glass shader: `blur_streng
 
 Layer-shell clients such as Quickshell bars, launchers, notifications, and panels are not normal windows, so LiquidGlass renders them through a separate layer pass. Only namespaces listed in `layer_namespaces` receive the material. The default is `quickshell`.
 
-Fullscreen layer-shell overlays are skipped by the plugin pass. Many launchers use one transparent fullscreen layer and draw the visible panel inside it; rendering a compositor-sized LiquidGlass rectangle behind that layer causes flashes or glass in empty screen areas. Keep Hyprland layer blur enabled for those overlays and make the actual QML panel background translucent.
+Fullscreen layer-shell overlays are skipped by the LiquidGlass pass. Many launchers use one transparent fullscreen layer and draw the visible panel inside it; rendering a compositor-sized LiquidGlass rectangle behind that layer causes flashes or glass in empty screen areas. The plugin still disables Hyprland's native layer blur on matched fullscreen overlays so transparent click-catcher layers do not blur the whole monitor.
 
-Keep the layer's own background transparent enough for the backing material to show. You can keep the layer rules below; LiquidGlass disables Hyprland's layer blur only for matched non-fullscreen layers that receive its sampled blur:
+Keep the layer's own background transparent enough for the backing material to show. You can keep the layer rules below; LiquidGlass disables Hyprland's layer blur for matched layers, then adds its sampled blur only to matched layers that are not fullscreen overlays:
 
 ```ini
 layerrule = match:namespace quickshell, blur on
@@ -97,7 +97,7 @@ layerrule = match:namespace quickshell, ignore_alpha 0.08
 layerrule = match:namespace quickshell, xray 0
 ```
 
-Set the panel background alpha low enough for the compositor material to show through. For example, the current Quickshell setup uses panel alpha around `0.62` for primary surfaces and `0.52` for softer surfaces. Keep `xray` off if you want the sampled material to use other windows behind the layer instead of mostly wallpaper.
+Set the panel background alpha low enough for the compositor material to show through; values around `0.55` to `0.70` usually make the sampled material visible without washing out the panel content. Keep `xray` off if you want the sampled material to use other windows behind the layer instead of mostly wallpaper.
 
 ### Options
 
@@ -130,13 +130,14 @@ Set the panel background alpha low enough for the compositor material to show th
 
 LiquidGlass renders only around windows that use the material. It samples a padded region behind each affected window, blurs that sample in an offscreen framebuffer, and composites the final glass pass back into the current render pass.
 
+Sample and temporary blur framebuffers are retained per surface, avoiding GPU reallocations when differently sized windows render in the same frame. Gaussian weights are normalized on the CPU and uploaded once per blur draw instead of evaluating exponentials for every fragment. Damage is propagated from the sampled background to the affected glass surface only when those regions intersect.
+
 For lower GPU cost, reduce `blur_iterations`, `blur_strength`, or `glass_opacity`. For a subtler effect on opaque apps, increase `window_opacity`.
 
 ## Development
 
 ```bash
-make clean
-make
+make check
 hyprctl plugin unload "$PWD/liquidglass.so"
 hyprctl plugin load "$PWD/liquidglass.so"
 ```

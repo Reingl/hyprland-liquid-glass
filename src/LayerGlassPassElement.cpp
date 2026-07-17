@@ -57,25 +57,31 @@ std::vector<UP<IPassElement>> CLayerGlassPassElement::draw() {
         std::clamp(static_cast<int>(LiquidGlass::configInt(LiquidGlass::CFG_BLUR_ITERATIONS, LiquidGlass::DEFAULT_BLUR_ITERATIONS)), 1, 5);
     const int viewportWidth = static_cast<int>(monitor->m_transformedSize.x);
     const int viewportHeight = static_cast<int>(monitor->m_transformedSize.y);
-    LiquidGlass::GlassRenderer::blurBackground(m_data.state->sampleFramebuffer, blurRadius, blurIterations, sourceGL->getFBID(), viewportWidth, viewportHeight);
+    LiquidGlass::GlassRenderer::blurBackground(m_data.state->sampleFramebuffer, m_data.state->blurTempFramebuffer, blurRadius, blurIterations,
+                                               sourceGL->getFBID(), viewportWidth, viewportHeight);
 
     const float cornerRadius = LiquidGlass::layerCornerRadius() * monitor->m_scale;
-    LiquidGlass::GlassRenderer::applyGlassEffect(m_data.state->sampleFramebuffer, source, layerBox, transformedBox, alpha, cornerRadius, 3.0F,
-                                                 m_data.state->samplePaddingRatio, m_data.maskTexture);
+    LiquidGlass::GlassRenderer::applyGlassEffect(m_data.state->sampleFramebuffer, source, layerBox, transformedBox, alpha, cornerRadius,
+                                                 m_data.state->samplePaddingRatio);
     return {};
 }
 
 std::optional<CBox> CLayerGlassPassElement::boundingBox() {
-    if (!m_data.layer)
-        return std::nullopt;
-
+    auto box = effectBox();
     const auto monitor = g_pHyprRenderer->m_renderData.pMonitor.lock();
-    auto box = LiquidGlass::LayerGeometry::computeLayerBox(m_data.layer, monitor);
     if (!box || !monitor)
         return std::nullopt;
 
     box->expand(static_cast<double>(LiquidGlass::GlassRenderer::SAMPLE_PADDING_PX) / monitor->m_scale);
     return box;
+}
+
+std::optional<CBox> CLayerGlassPassElement::effectBox() {
+    if (!m_data.layer)
+        return std::nullopt;
+
+    const auto monitor = g_pHyprRenderer->m_renderData.pMonitor.lock();
+    return LiquidGlass::LayerGeometry::computeLayerBox(m_data.layer, monitor);
 }
 
 bool CLayerGlassPassElement::needsLiveBlur() {

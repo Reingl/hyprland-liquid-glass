@@ -13,9 +13,9 @@ inline constexpr int BLUR_DOWNSCALE_MAX = 2;
 
 bool sampleBackground(SP<Render::IFramebuffer>& sampleFramebuffer, SP<Render::IFramebuffer> sourceFramebuffer, CBox box, Vector2D& outPaddingRatio,
                       int downscale);
-void blurBackground(SP<Render::IFramebuffer> sampleFramebuffer, float radius, int iterations, GLuint callerFramebufferID, int viewportWidth,
-                    int viewportHeight);
+void blurBackground(SP<Render::IFramebuffer> sampleFramebuffer, SP<Render::IFramebuffer>& tempFramebuffer, float radius, int iterations,
+                    GLuint callerFramebufferID, int viewportWidth, int viewportHeight);
 void applyGlassEffect(SP<Render::IFramebuffer> sampleFramebuffer, SP<Render::IFramebuffer> targetFramebuffer, CBox& rawBox, CBox& transformedBox, float alpha,
-                      float cornerRadius, float roundingPower, const Vector2D& paddingRatio, SP<Render::ITexture> maskTexture = nullptr);
+                      float cornerRadius, const Vector2D& paddingRatio);
 
 } // namespace LiquidGlass::GlassRenderer
