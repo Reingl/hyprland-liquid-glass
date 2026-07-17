@@ -91,7 +91,7 @@ Both dynamic tags created by window rules and static tags applied with `hl.dsp.w
 
 For a stronger, more visible setup, use the checked-in [evident preset](presets/evident.conf). It keeps the stable compositor path and makes the material easier to see with thicker refractive edges, stronger lensing, brighter specular highlights, and slightly more managed-window transparency.
 
-The default values are calibrated to ShojiWM's liquid glass shader: `blur_strength = 0.32` maps to roughly a radius-2 blur, `edge_thickness = 0.040` maps to a distortion depth near `0.2`, `refraction_strength` and `lens_distortion` combine to a distortion strength near `0.15`, `chromatic_aberration = 0.90` maps to about a 3 px color-channel split, and `brightness = 0.88` maps to ShojiWM's `glass_tint = 0.9`.
+The default values are calibrated to ShojiWM's liquid glass shader: `blur_strength = 0.32` maps to roughly a radius-2 blur, `edge_thickness = 0.040` maps to a distortion depth near `0.2`, `refraction_strength` and `lens_distortion` combine to a distortion strength near `0.15`, `chromatic_aberration = 0.90` maps to about a 3 px edge color split, and `brightness = 0.88` maps to ShojiWM's `glass_tint = 0.9`. Refraction and dispersion follow the rounded surface normal, while the material controls add restrained edge lighting and adaptive color depth without extra texture samples.
 
 ## Layer Shell Surfaces
 
@@ -124,18 +124,18 @@ Set the panel background alpha low enough for the compositor material to show th
 | `blur_strength` | `0.32` | Radius multiplier for the sampled background blur. The default maps to roughly radius 2. |
 | `blur_iterations` | `2` | Number of horizontal/vertical blur passes. Higher values cost more GPU time. |
 | `refraction_strength` | `1.15` | Multiplier for Shoji-style edge distortion. |
-| `chromatic_aberration` | `0.90` | Multiplier for the Shoji-style 3 px color-channel split. |
-| `lens_distortion` | `1.15` | Multiplier for Shoji-style radial edge lensing. |
-| `fresnel_strength` | `0.46` | Compatibility option kept for older configs; the Shoji-style shader does not add a separate rim glow. |
-| `specular_strength` | `0.38` | Compatibility option kept for older configs; the Shoji-style shader does not add a separate specular highlight. |
+| `chromatic_aberration` | `0.90` | Multiplier for the Shoji-style 3 px edge color split. |
+| `lens_distortion` | `1.15` | Multiplier for surface-normal edge lensing. |
+| `fresnel_strength` | `0.46` | Strength of the soft refractive rim light. |
+| `specular_strength` | `0.38` | Strength of the directional edge highlight and opposing edge shade. |
 | `edge_thickness` | `0.040` | Distortion falloff multiplier. The default maps to ShojiWM's `distortion_depth = 0.2`. |
 | `tint_color` | `0xb8d8ff00` | Glass tint as `RRGGBBAA`. Alpha `00` disables tint. |
 | `brightness` | `0.88` | Multiplicative glass tint. The default maps to ShojiWM's `glass_tint = 0.9`. |
-| `contrast` | `1.16` | Compatibility option kept for older configs; the Shoji-style shader keeps contrast unchanged. |
-| `saturation` | `1.14` | Compatibility option kept for older configs; the Shoji-style shader keeps saturation unchanged. |
-| `vibrancy` | `0.32` | Compatibility option kept for older configs; the Shoji-style shader does not add extra vibrancy. |
-| `adaptive_dim` | `0.32` | Compatibility option kept for older configs; the Shoji-style shader does not add adaptive dimming. |
-| `adaptive_boost` | `0.10` | Compatibility option kept for older configs; the Shoji-style shader does not add adaptive boosting. |
+| `contrast` | `1.16` | Contrast applied to the sampled material. |
+| `saturation` | `1.14` | Color saturation applied to the sampled material. |
+| `vibrancy` | `0.32` | Selective saturation boost for muted sampled colors. |
+| `adaptive_dim` | `0.32` | Gently controls bright sampled areas to preserve glass detail. |
+| `adaptive_boost` | `0.10` | Gently lifts dark sampled areas to preserve glass detail. |
 
 ## Performance Notes
 

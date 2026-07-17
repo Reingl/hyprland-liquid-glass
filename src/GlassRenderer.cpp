@@ -207,6 +207,13 @@ void applyGlassEffect(SP<Render::IFramebuffer> sampleFramebuffer, SP<Render::IFr
     glUniform1f(uniforms.glassOpacity, std::clamp(configFloat(CFG_GLASS_OPACITY, DEFAULT_GLASS_OPACITY), 0.0f, 1.0f) * alpha);
     glUniform1f(uniforms.edgeThickness, std::clamp(configFloat(CFG_EDGE_THICKNESS, DEFAULT_EDGE_THICKNESS), 0.005f, 0.20f));
     glUniform1f(uniforms.lensDistortion, std::clamp(configFloat(CFG_LENS_DISTORTION, DEFAULT_LENS_DISTORTION), 0.0f, 1.5f));
+    glUniform1f(uniforms.fresnelStrength, std::clamp(configFloat(CFG_FRESNEL_STRENGTH, DEFAULT_FRESNEL_STRENGTH), 0.0f, 1.5f));
+    glUniform1f(uniforms.specularStrength, std::clamp(configFloat(CFG_SPECULAR_STRENGTH, DEFAULT_SPECULAR_STRENGTH), 0.0f, 1.5f));
+    glUniform1f(uniforms.contrast, std::clamp(configFloat(CFG_CONTRAST, DEFAULT_CONTRAST), 0.0f, 2.0f));
+    glUniform1f(uniforms.saturation, std::clamp(configFloat(CFG_SATURATION, DEFAULT_SATURATION), 0.0f, 2.0f));
+    glUniform1f(uniforms.vibrancy, std::clamp(configFloat(CFG_VIBRANCY, DEFAULT_VIBRANCY), 0.0f, 1.0f));
+    glUniform1f(uniforms.adaptiveDim, std::clamp(configFloat(CFG_ADAPTIVE_DIM, DEFAULT_ADAPTIVE_DIM), 0.0f, 1.0f));
+    glUniform1f(uniforms.adaptiveBoost, std::clamp(configFloat(CFG_ADAPTIVE_BOOST, DEFAULT_ADAPTIVE_BOOST), 0.0f, 1.0f));
     glUniform2f(uniforms.uvPadding, static_cast<float>(paddingRatio.x), static_cast<float>(paddingRatio.y));
 
     const auto tint = static_cast<std::uint64_t>(configInt(CFG_TINT_COLOR, DEFAULT_TINT_COLOR));

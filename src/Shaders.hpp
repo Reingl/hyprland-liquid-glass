@@ -22,6 +22,13 @@ uniform vec2 uvPadding;
 uniform vec3 tintColor;
 uniform float tintAlpha;
 uniform float lensDistortion;
+uniform float fresnelStrength;
+uniform float specularStrength;
+uniform float contrast;
+uniform float saturation;
+uniform float vibrancy;
+uniform float adaptiveDim;
+uniform float adaptiveBoost;
 
 layout(location = 0) out vec4 fragColor;
 
@@ -37,6 +44,10 @@ vec2 glassUvFromPixel(vec2 pixel, vec2 size) {
 
 vec3 sampleGlassPixel(vec2 pixel, vec2 size) {
     return texture(tex, glassUvFromPixel(pixel, size)).rgb;
+}
+
+float luminance(vec3 color) {
+    return dot(color, vec3(0.2126, 0.7152, 0.0722));
 }
 
 void main() {
@@ -55,19 +66,18 @@ void main() {
         discard;
 
     float inverseSdf = max(-sdf / minDim, 0.0);
-    float coordLength = length(glassCoord);
-    vec2 radial = coordLength > 0.0001 ? glassCoord / coordLength : vec2(0.0);
+    vec2 sdfGradient = vec2(dFdx(sdf), dFdy(sdf));
+    vec2 surfaceNormal = sdfGradient / max(length(sdfGradient), 0.0001);
 
     float distortionDepth = clamp(edgeThickness * 5.0, 0.02, 0.45);
     float distortionStrength = clamp(lensDistortion * refractionStrength * 0.1135, 0.0, 0.45);
     float distanceFromCenter = 1.0 - clamp(inverseSdf / distortionDepth, 0.0, 1.0);
     float distortion = 1.0 - sqrt(max(1.0 - distanceFromCenter * distanceFromCenter, 0.0));
-    vec2 offset = distortion * radial * size * 0.5 * distortionStrength;
+    vec2 offset = distortion * surfaceNormal * size * 0.5 * distortionStrength;
     vec2 samplePixel = pixel - offset;
 
-    float edge = smoothstep(0.0, 0.02, inverseSdf);
     float chromaticShift = clamp(chromaticAberration * 3.3333333, 0.0, 12.0);
-    vec2 shift = radial * edge * chromaticShift;
+    vec2 shift = surfaceNormal * distortion * chromaticShift;
     vec3 color = vec3(
         sampleGlassPixel(samplePixel - shift, size).r,
         sampleGlassPixel(samplePixel, size).g,
@@ -77,6 +87,28 @@ void main() {
     float glassTint = clamp(brightness * 1.0227273, 0.0, 2.0);
     color *= vec3(glassTint);
     color = mix(color, color * tintColor, clamp(tintAlpha, 0.0, 1.0));
+
+    color = (color - vec3(0.5)) * contrast + vec3(0.5);
+    float luma = luminance(color);
+    color = mix(vec3(luma), color, saturation);
+
+    float chroma = max(max(color.r, color.g), color.b) - min(min(color.r, color.g), color.b);
+    float vibrance = 1.0 + vibrancy * (1.0 - clamp(chroma, 0.0, 1.0)) * 0.30;
+    color = mix(vec3(luminance(color)), color, vibrance);
+
+    float materialLuma = clamp(luminance(color), 0.0, 1.0);
+    float shadowLift = (1.0 - smoothstep(0.12, 0.55, materialLuma)) * adaptiveBoost * 0.12;
+    float highlightControl = smoothstep(0.55, 0.95, materialLuma) * adaptiveDim * 0.08;
+    color *= 1.0 + shadowLift - highlightControl;
+
+    vec2 lightDirection = normalize(vec2(-0.65, -1.0));
+    float facingLight = max(dot(surfaceNormal, lightDirection), 0.0);
+    float facingAway = max(dot(surfaceNormal, -lightDirection), 0.0);
+    float rim = pow(clamp(distortion, 0.0, 1.0), 1.35);
+    float fresnel = rim * fresnelStrength * 0.035;
+    float specular = pow(facingLight, 6.0) * rim * specularStrength * 0.10;
+    float edgeShade = facingAway * rim * specularStrength * 0.025;
+    color = color * (1.0 - edgeShade) + vec3(fresnel + specular);
 
     float materialAlpha = clamp(glassOpacity / 0.78, 0.0, 1.0);
     fragColor = vec4(clamp(color, 0.0, 1.0), materialAlpha * shapeAlpha);

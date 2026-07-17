@@ -26,6 +26,13 @@ bool CShaderManager::compileGlassShader() {
     glassUniforms.tintColor = glGetUniformLocation(program, "tintColor");
     glassUniforms.tintAlpha = glGetUniformLocation(program, "tintAlpha");
     glassUniforms.lensDistortion = glGetUniformLocation(program, "lensDistortion");
+    glassUniforms.fresnelStrength = glGetUniformLocation(program, "fresnelStrength");
+    glassUniforms.specularStrength = glGetUniformLocation(program, "specularStrength");
+    glassUniforms.contrast = glGetUniformLocation(program, "contrast");
+    glassUniforms.saturation = glGetUniformLocation(program, "saturation");
+    glassUniforms.vibrancy = glGetUniformLocation(program, "vibrancy");
+    glassUniforms.adaptiveDim = glGetUniformLocation(program, "adaptiveDim");
+    glassUniforms.adaptiveBoost = glGetUniformLocation(program, "adaptiveBoost");
 
     return true;
 }
