@@ -19,6 +19,7 @@ inline constexpr const char* PLUGIN_NAME = "liquidglass";
 inline constexpr const char* PLUGIN_DESCRIPTION = "Liquid Glass inspired per-window shader decoration";
 inline constexpr const char* PLUGIN_AUTHOR = "lain";
 inline constexpr const char* PLUGIN_VERSION = "0.3.0";
+inline const std::string NO_GLASS_WINDOW_TAG = "no-liquidglass";
 
 inline constexpr const char* CFG_ENABLED = "plugin:liquidglass:enabled";
 inline constexpr const char* CFG_EXCLUDE_CLASSES = "plugin:liquidglass:exclude_classes";

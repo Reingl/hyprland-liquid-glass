@@ -236,7 +236,9 @@ static bool isExcludedWindow(PHLWINDOW window) {
     if (!g_state)
         return false;
 
-    return cachedListContains(g_state->excludedClasses, window->m_class) || cachedListContains(g_state->excludedClasses, window->m_initialClass);
+    const bool excludedByTag = window->m_ruleApplicator && window->m_ruleApplicator->m_tagKeeper.isTagged(NO_GLASS_WINDOW_TAG);
+    return excludedByTag || cachedListContains(g_state->excludedClasses, window->m_class) ||
+           cachedListContains(g_state->excludedClasses, window->m_initialClass);
 }
 
 static bool isIncludedLayer(PHLLS layer) {
@@ -421,6 +423,7 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
 
     g_state->listeners.emplace_back(Event::bus()->m_events.window.open.listen([](PHLWINDOW window) { syncWindow(window); }));
     g_state->listeners.emplace_back(Event::bus()->m_events.window.class_.listen([](PHLWINDOW window) { syncWindow(window); }));
+    g_state->listeners.emplace_back(Event::bus()->m_events.window.updateRules.listen([](PHLWINDOW window) { syncWindow(window); }));
     g_state->listeners.emplace_back(Event::bus()->m_events.window.destroy.listen([](PHLWINDOW window) { closeWindow(window); }));
     g_state->listeners.emplace_back(Event::bus()->m_events.config.reloaded.listen([] {
         refreshMatchers();

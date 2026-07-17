@@ -46,7 +46,7 @@ plugin:liquidglass {
     enabled = 1
 
     # Optional. No applications are excluded by default.
-    # Use this for media players, browsers, or apps that should stay fully opaque.
+    # Legacy class-only exclusions. Prefer the no-liquidglass window tag below.
     exclude_classes = mpv,helium
     layer_namespaces = quickshell
 
@@ -78,6 +78,17 @@ plugin:liquidglass {
 }
 ```
 
+For flexible exclusions, use normal Hyprland Lua window rules to apply the `no-liquidglass` tag. This supports every property Hyprland can match, including class, title, workspace, fullscreen state, and existing tags:
+
+```lua
+hl.window_rule({
+    match = { class = "helium" },
+    tag = "+no-liquidglass",
+})
+```
+
+Both dynamic tags created by window rules and static tags applied with `hl.dsp.window.tag()` are honored immediately. The `exclude_classes` option remains available for compatibility with existing configurations.
+
 For a stronger, more visible setup, use the checked-in [evident preset](presets/evident.conf). It keeps the stable compositor path and makes the material easier to see with thicker refractive edges, stronger lensing, brighter specular highlights, and slightly more managed-window transparency.
 
 The default values are calibrated to ShojiWM's liquid glass shader: `blur_strength = 0.32` maps to roughly a radius-2 blur, `edge_thickness = 0.040` maps to a distortion depth near `0.2`, `refraction_strength` and `lens_distortion` combine to a distortion strength near `0.15`, `chromatic_aberration = 0.90` maps to about a 3 px color-channel split, and `brightness = 0.88` maps to ShojiWM's `glass_tint = 0.9`.
@@ -104,7 +115,7 @@ Set the panel background alpha low enough for the compositor material to show th
 | Option | Default | Notes |
 | --- | ---: | --- |
 | `enabled` | `1` | Enables or disables the plugin effect. |
-| `exclude_classes` | empty | Comma-separated window classes to leave untouched. Matching is case-insensitive and checks current and initial class. |
+| `exclude_classes` | empty | Legacy comma-separated window classes to leave untouched. Matching is case-insensitive and checks current and initial class. Prefer the `no-liquidglass` window tag for new configurations. |
 | `layer_namespaces` | `quickshell` | Comma-separated layer-shell namespaces that should receive the material. Matching is case-insensitive. |
 | `window_opacity` | `0.90` | Alpha applied to managed window surfaces so the glass backing can show through. Set to `1.0` to avoid forcing opacity. |
 | `layer_opacity` | `1.0` | Alpha applied to matched layer-shell surfaces. Lower this only if a layer is fully opaque and you want the backing material to show through. |
