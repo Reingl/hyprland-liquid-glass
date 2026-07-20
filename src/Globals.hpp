@@ -14,8 +14,6 @@
 
 #include "ShaderManager.hpp"
 
-class CGlassDecoration;
-
 namespace LiquidGlass {
 
 struct SLayerGlassState {
@@ -27,7 +25,6 @@ struct SLayerGlassState {
 
 struct SGlobalState {
     CShaderManager shaderManager;
-    std::vector<WP<CGlassDecoration>> decorations;
     std::vector<UP<SLayerGlassState>> layerStates;
     std::vector<std::string> excludedClasses;
     std::vector<std::string> layerNamespaces;

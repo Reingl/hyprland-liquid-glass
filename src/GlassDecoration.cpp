@@ -44,8 +44,8 @@ void CGlassDecoration::draw(PHLMONITOR, float const& alpha) {
     if (workspaceAnimating)
         damageEntire();
 
-    const auto currentPosition = window->m_realPosition->value();
-    const auto currentSize = window->m_realSize->value();
+    const auto currentPosition = window->position(Desktop::View::IGeometric::GEOMETRIC_CURRENT);
+    const auto currentSize = window->size(Desktop::View::IGeometric::GEOMETRIC_CURRENT);
     if (currentPosition != m_lastPosition || currentSize != m_lastSize) {
         damageEntire();
         m_lastPosition = currentPosition;

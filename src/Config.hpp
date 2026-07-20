@@ -128,7 +128,7 @@ inline std::string configString(const char* name, std::string_view fallback) {
 }
 
 inline bool enabled() {
-    return configInt(CFG_ENABLED, 1) != 0;
+    return configInt(CFG_ENABLED, 0) != 0;
 }
 
 inline float windowOpacity() {

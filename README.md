@@ -114,7 +114,7 @@ Set the panel background alpha low enough for the compositor material to show th
 
 | Option | Default | Notes |
 | --- | ---: | --- |
-| `enabled` | `1` | Enables or disables the plugin effect. |
+| `enabled` | `0` | Enables or disables the plugin effect. It starts disabled so configuration can be applied before the first rendered frame. |
 | `exclude_classes` | empty | Legacy comma-separated window classes to leave untouched. Matching is case-insensitive and checks current and initial class. Prefer the `no-liquidglass` window tag for new configurations. |
 | `layer_namespaces` | `quickshell` | Comma-separated layer-shell namespaces that should receive the material. Matching is case-insensitive. |
 | `window_opacity` | `0.90` | Alpha applied to managed window surfaces so the glass backing can show through. Set to `1.0` to avoid forcing opacity. |

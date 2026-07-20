@@ -22,8 +22,6 @@ class CGlassDecoration : public IHyprWindowDecoration {
     [[nodiscard]] PHLWINDOW owner();
     void renderPass(PHLMONITOR monitor, float alpha);
 
-    WP<CGlassDecoration> m_self;
-
   private:
     PHLWINDOWREF m_window;
     SP<Render::IFramebuffer> m_sampleFramebuffer;

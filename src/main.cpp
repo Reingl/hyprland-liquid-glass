@@ -16,7 +16,9 @@
 
 #include <hyprland/src/Compositor.hpp>
 #include <hyprland/src/debug/log/Logger.hpp>
+#include <hyprland/src/desktop/state/WindowState.hpp>
 #include <hyprland/src/event/EventBus.hpp>
+#include <hyprland/src/managers/fullscreen/FullscreenController.hpp>
 #include <hyprland/src/plugins/PluginAPI.hpp>
 #include <hyprland/src/render/OpenGL.hpp>
 #include <hyprland/src/render/Renderer.hpp>
@@ -45,7 +47,6 @@ static bool isFullscreenLayerOverlay(PHLLS layer, PHLMONITOR monitor);
 static bool shouldOverrideLayerSurface(CSurfacePassElement* surface);
 static bool shouldApplyLayerOpacity(CSurfacePassElement* surface);
 static SLayerGlassState* layerStateFor(PHLLS layer);
-static void closeWindow(PHLWINDOW window);
 static CGlassDecoration* glassDecorationFor(PHLWINDOW window);
 static void refreshMatchers();
 
@@ -147,8 +148,8 @@ static float effectiveWindowAlpha(PHLWINDOW window) {
 }
 
 static bool shouldInjectFullscreenGlass(PHLWINDOW window, PHLMONITOR monitor, Render::eRenderPassMode mode, bool standalone) {
-    return g_state && g_pluginHandle && enabled() && window && monitor && !standalone && rendersMainPass(mode) && window->m_isMapped && !window->m_fadingOut &&
-           !window->isHidden() && window->isEffectiveInternalFSMode(FSMODE_FULLSCREEN) && !isExcludedWindow(window);
+    return g_state && g_pluginHandle && enabled() && window && monitor && !standalone && rendersMainPass(mode) && window->m_isMapped && !window->isHidden() &&
+           Fullscreen::controller()->isFullscreen(window, Fullscreen::FSMODE_FULLSCREEN) && !isExcludedWindow(window);
 }
 
 static void hookRendererRenderWindow(Render::IHyprRenderer* self, PHLWINDOW window, PHLMONITOR monitor, const Time::steady_tp& time, bool decorate,
@@ -165,7 +166,7 @@ static void hookRendererRenderWindow(Render::IHyprRenderer* self, PHLWINDOW wind
 }
 
 static bool shouldInjectLayerGlass(PHLLS layer, PHLMONITOR monitor, bool popups, bool lockscreen) {
-    if (!g_state || !g_pluginHandle || !enabled() || !layer || !monitor || popups || lockscreen || !layer->visible() || layer->m_alpha->value() <= 0.001F ||
+    if (!g_state || !g_pluginHandle || !enabled() || !layer || !monitor || popups || lockscreen || !layer->visible() || layer->alpha().value() <= 0.001F ||
         !isIncludedLayer(layer))
         return false;
 
@@ -175,7 +176,7 @@ static bool shouldInjectLayerGlass(PHLLS layer, PHLMONITOR monitor, bool popups,
 static void hookRendererRenderLayer(Render::IHyprRenderer* self, PHLLS layer, PHLMONITOR monitor, const Time::steady_tp& time, bool popups, bool lockscreen) {
     if (shouldInjectLayerGlass(layer, monitor, popups, lockscreen)) {
         if (auto* state = layerStateFor(layer))
-            self->m_renderPass.add(makeUnique<CLayerGlassPassElement>(CLayerGlassPassElement::SLayerGlassPassData{layer, state, layer->m_alpha->value()}));
+            self->m_renderPass.add(makeUnique<CLayerGlassPassElement>(CLayerGlassPassElement::SLayerGlassPassData{layer, state, layer->alpha().value()}));
     }
 
     g_originalRenderLayer(self, layer, monitor, time, popups, lockscreen);
@@ -335,12 +336,10 @@ static void removeWindow(PHLWINDOW window) {
 
     for (const auto& decoration : window->m_windowDecorations) {
         if (decoration && decoration->getDisplayName() == "LiquidGlass") {
-            window->removeWindowDeco(decoration.get());
+            HyprlandAPI::removeWindowDecoration(g_pluginHandle, decoration.get());
             break;
         }
     }
-
-    closeWindow(window);
 }
 
 static void addWindow(PHLWINDOW window) {
@@ -348,16 +347,7 @@ static void addWindow(PHLWINDOW window) {
         return;
 
     auto decoration = makeUnique<CGlassDecoration>(window);
-    g_state->decorations.emplace_back(decoration);
-    decoration->m_self = decoration;
     HyprlandAPI::addWindowDecoration(g_pluginHandle, window, std::move(decoration));
-}
-
-static void closeWindow(PHLWINDOW window) {
-    std::erase_if(g_state->decorations, [&window](const auto& decoration) {
-        const auto locked = decoration.lock();
-        return !locked || locked->owner() == window;
-    });
 }
 
 static void syncWindow(PHLWINDOW window) {
@@ -371,14 +361,14 @@ static void syncWindow(PHLWINDOW window) {
 }
 
 static void syncWindows() {
-    for (const auto& window : g_pCompositor->m_windows)
+    for (const auto& window : Desktop::windowState()->windows())
         syncWindow(window);
 }
 
 static void addConfigValues() {
     clearConfigValues();
 
-    const bool ok = addIntConfig(CFG_ENABLED, 1) && addStringConfig(CFG_EXCLUDE_CLASSES, DEFAULT_EXCLUDE_CLASSES) &&
+    const bool ok = addIntConfig(CFG_ENABLED, 0) && addStringConfig(CFG_EXCLUDE_CLASSES, DEFAULT_EXCLUDE_CLASSES) &&
                     addStringConfig(CFG_LAYER_NAMESPACES, DEFAULT_LAYER_NAMESPACES) && addFloatConfig(CFG_WINDOW_OPACITY, DEFAULT_WINDOW_OPACITY) &&
                     addFloatConfig(CFG_LAYER_OPACITY, DEFAULT_LAYER_OPACITY) && addFloatConfig(CFG_LAYER_CORNER_RADIUS, DEFAULT_LAYER_CORNER_RADIUS) &&
                     addFloatConfig(CFG_BLUR_STRENGTH, DEFAULT_BLUR_STRENGTH) && addIntConfig(CFG_BLUR_ITERATIONS, DEFAULT_BLUR_ITERATIONS) &&
@@ -424,7 +414,6 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
     g_state->listeners.emplace_back(Event::bus()->m_events.window.open.listen([](PHLWINDOW window) { syncWindow(window); }));
     g_state->listeners.emplace_back(Event::bus()->m_events.window.class_.listen([](PHLWINDOW window) { syncWindow(window); }));
     g_state->listeners.emplace_back(Event::bus()->m_events.window.updateRules.listen([](PHLWINDOW window) { syncWindow(window); }));
-    g_state->listeners.emplace_back(Event::bus()->m_events.window.destroy.listen([](PHLWINDOW window) { closeWindow(window); }));
     g_state->listeners.emplace_back(Event::bus()->m_events.config.reloaded.listen([] {
         refreshMatchers();
         syncWindows();
@@ -442,14 +431,6 @@ APICALL EXPORT void PLUGIN_EXIT() {
 
     if (!g_state)
         return;
-
-    for (auto& decoration : g_state->decorations) {
-        const auto locked = decoration.lock();
-        if (!locked)
-            continue;
-
-        HyprlandAPI::removeWindowDecoration(g_pluginHandle, locked.get());
-    }
 
     g_pHyprRenderer->m_renderPass.removeAllOfType("CGlassPassElement");
     g_pHyprRenderer->m_renderPass.removeAllOfType("CLayerGlassPassElement");
