@@ -31,51 +31,69 @@ make
 hyprctl plugin load "$PWD/liquidglass.so"
 ```
 
-For a persistent manual load, add the built plugin path to `hyprland.conf`:
+For a persistent manual load, load the plugin at startup from your Lua config
+(`~/.config/hypr/hyprland.lua` or any file you `require`):
 
-```ini
-plugin = /absolute/path/to/liquidglass.so
+```lua
+hl.on("hyprland.start", function()
+    hl.exec_cmd("hyprctl plugin load /absolute/path/to/liquidglass.so")
+end)
 ```
+
+When installed through `hyprpm`, you do not need this. Enabled plugins are loaded
+by `hyprpm reload`; add `hl.exec_cmd("hyprpm reload")` inside the same
+`hl.on("hyprland.start", ...)` block to load them on every login.
 
 ## Config
 
-All options live under `plugin:liquidglass:` in `hyprland.conf`.
+> Hyprland 0.55+ uses Lua configuration (`hyprland.lua`); the old `hyprlang`
+> `.conf` syntax is deprecated. The block below goes into any Lua config file
+> you load, e.g. `~/.config/hypr/custom/general.lua`.
 
-```ini
-plugin:liquidglass {
-    enabled = 1
+All options live under `plugin.liquidglass` in an `hl.config` call. This is the
+same mechanism plugins like `dynamic_cursors` use: the plugin registers
+`plugin:liquidglass:*` config values, and Lua sets them through the nested
+`plugin` table.
 
-    # Optional. No applications are excluded by default.
-    # Legacy class-only exclusions. Prefer the no-liquidglass window tag below.
-    exclude_classes = mpv,helium
-    layer_namespaces = quickshell
+```lua
+hl.config({
+    plugin = {
+        liquidglass = {
+            enabled = 1,
 
-    window_opacity = 0.90
-    layer_opacity = 1.0
-    layer_corner_radius = 12
-    glass_opacity = 0.78
+            -- Optional. No applications are excluded by default.
+            -- Legacy class-only exclusions. Prefer the no-liquidglass tag below.
+            exclude_classes = "mpv,helium",
+            layer_namespaces = "quickshell",
 
-    blur_strength = 0.32
-    blur_iterations = 2
+            window_opacity = 0.90,
+            layer_opacity = 1.0,
+            layer_corner_radius = 12,
+            glass_opacity = 0.78,
 
-    refraction_strength = 1.15
-    chromatic_aberration = 0.90
-    lens_distortion = 1.15
+            blur_strength = 0.32,
+            blur_iterations = 2,
 
-    fresnel_strength = 0.46
-    specular_strength = 0.38
-    edge_thickness = 0.040
+            refraction_strength = 1.15,
+            chromatic_aberration = 0.90,
+            lens_distortion = 1.15,
 
-    # RRGGBBAA
-    tint_color = 0xb8d8ff00
+            fresnel_strength = 0.46,
+            specular_strength = 0.38,
+            edge_thickness = 0.040,
 
-    brightness = 0.88
-    contrast = 1.16
-    saturation = 1.14
-    vibrancy = 0.32
-    adaptive_dim = 0.32
-    adaptive_boost = 0.10
-}
+            -- RRGGBBAA (integer literal, alpha 00 disables tint)
+            tint_color = 0xb8d8ff00,
+
+            brightness = 0.88,
+            contrast = 1.16,
+            saturation = 1.14,
+            vibrancy = 0.32,
+            adaptive_dim = 0.32,
+            adaptive_boost = 0.10,
+        },
+    },
+})
 ```
 
 For flexible exclusions, use normal Hyprland Lua window rules to apply the `no-liquidglass` tag. This supports every property Hyprland can match, including class, title, workspace, fullscreen state, and existing tags:
@@ -89,7 +107,12 @@ hl.window_rule({
 
 Both dynamic tags created by window rules and static tags applied with `hl.dsp.window.tag()` are honored immediately. The `exclude_classes` option remains available for compatibility with existing configurations.
 
-For a stronger, more visible setup, use the checked-in [evident preset](presets/evident.conf). It keeps the stable compositor path and makes the material easier to see with thicker refractive edges, stronger lensing, brighter specular highlights, and slightly more managed-window transparency.
+A few Lua specifics versus the old `.conf` syntax: every value is followed by a
+comma, strings are quoted, comments use `--`, and `enabled`/`tint_color` stay
+plain integers (`1` and `0x…`, not `true`) because the plugin registers them as
+integer config values.
+
+For a stronger, more visible setup, use the checked-in [evident preset](presets/evident.lua) (legacy `.conf` form in [evident.conf](presets/evident.conf)). It keeps the stable compositor path and makes the material easier to see with thicker refractive edges, stronger lensing, brighter specular highlights, and slightly more managed-window transparency.
 
 The default values are calibrated to ShojiWM's liquid glass shader: `blur_strength = 0.32` maps to roughly a radius-2 blur, `edge_thickness = 0.040` maps to a distortion depth near `0.2`, `refraction_strength` and `lens_distortion` combine to a distortion strength near `0.15`, `chromatic_aberration = 0.90` maps to about a 3 px edge color split, and `brightness = 0.88` maps to ShojiWM's `glass_tint = 0.9`. Refraction and dispersion follow the rounded surface normal, while the material controls add restrained edge lighting and adaptive color depth without extra texture samples.
 
@@ -101,11 +124,11 @@ Fullscreen layer-shell overlays are skipped by the LiquidGlass pass. Many launch
 
 Keep the layer's own background transparent enough for the backing material to show. You can keep the layer rules below; LiquidGlass disables Hyprland's layer blur for matched layers, then adds its sampled blur only to matched layers that are not fullscreen overlays:
 
-```ini
-layerrule = match:namespace quickshell, blur on
-layerrule = match:namespace quickshell, blur_popups on
-layerrule = match:namespace quickshell, ignore_alpha 0.08
-layerrule = match:namespace quickshell, xray 0
+```lua
+hl.layer_rule({ match = { namespace = "quickshell" }, blur = true })
+hl.layer_rule({ match = { namespace = "quickshell" }, blur_popups = true })
+hl.layer_rule({ match = { namespace = "quickshell" }, ignore_alpha = 0.08 })
+hl.layer_rule({ match = { namespace = "quickshell" }, xray = false })
 ```
 
 Set the panel background alpha low enough for the compositor material to show through; values around `0.55` to `0.70` usually make the sampled material visible without washing out the panel content. Keep `xray` off if you want the sampled material to use other windows behind the layer instead of mostly wallpaper.
