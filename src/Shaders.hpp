@@ -37,6 +37,13 @@ float roundedBoxSdf(vec2 point, vec2 halfSize, float cornerRadius) {
     return min(max(q.x, q.y), 0.0) + length(max(q, 0.0)) - cornerRadius;
 }
 
+vec2 squareBoxNormal(vec2 point, vec2 halfSize, float blendDistance) {
+    vec2 edgeDistance = max(halfSize - abs(point), vec2(0.0));
+    vec2 edgeWeight = vec2(1.0) - smoothstep(vec2(0.0), vec2(blendDistance), edgeDistance);
+    vec2 normal = sign(point) * edgeWeight;
+    return normal / max(length(normal), 0.0001);
+}
+
 vec2 glassUvFromPixel(vec2 pixel, vec2 size) {
     vec2 normalized = clamp(pixel / max(size, vec2(1.0)), vec2(0.0), vec2(1.0));
     return mix(uvPadding, vec2(1.0) - uvPadding, normalized);
@@ -66,10 +73,17 @@ void main() {
         discard;
 
     float inverseSdf = max(-sdf / minDim, 0.0);
+    float distortionDepth = clamp(edgeThickness * 5.0, 0.02, 0.45);
     vec2 sdfGradient = vec2(dFdx(sdf), dFdy(sdf));
     vec2 surfaceNormal = sdfGradient / max(length(sdfGradient), 0.0001);
 
-    float distortionDepth = clamp(edgeThickness * 5.0, 0.02, 0.45);
+    // A square box SDF uses max() between its axis distances. Its derivative
+    // switches axes abruptly along the corner bisectors, producing diagonal
+    // seams in refraction. Blend the two edge directions over the active lens
+    // depth while retaining the exact SDF for the square shape and falloff.
+    if (cornerRadius <= 0.001)
+        surfaceNormal = squareBoxNormal(glassCoord, size * 0.5, max(distortionDepth * minDim, 1.0));
+
     float distortionStrength = clamp(lensDistortion * refractionStrength * 0.1135, 0.0, 0.45);
     float distanceFromCenter = 1.0 - clamp(inverseSdf / distortionDepth, 0.0, 1.0);
     float distortion = 1.0 - sqrt(max(1.0 - distanceFromCenter * distanceFromCenter, 0.0));
