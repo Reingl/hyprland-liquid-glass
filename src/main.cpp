@@ -17,11 +17,15 @@
 #include <hyprland/src/Compositor.hpp>
 #include <hyprland/src/debug/log/Logger.hpp>
 #include <hyprland/src/desktop/state/WindowState.hpp>
+#include <hyprland/src/desktop/view/window/WindowMetadata.hpp>
+#include <hyprland/src/desktop/view/window/WindowPresentation.hpp>
 #include <hyprland/src/event/EventBus.hpp>
 #include <hyprland/src/managers/fullscreen/FullscreenController.hpp>
 #include <hyprland/src/plugins/PluginAPI.hpp>
+#include <hyprland/src/render/Context.hpp>
 #include <hyprland/src/render/OpenGL.hpp>
 #include <hyprland/src/render/Renderer.hpp>
+#include <hyprland/src/render/WindowRenderPresentation.hpp>
 
 #include "Config.hpp"
 #include "GlassDecoration.hpp"
@@ -31,10 +35,11 @@
 
 namespace LiquidGlass {
 
-using RenderPassRenderFn = CRegion (*)(Render::CRenderPass*, const CRegion&);
-using RenderWindowFn = void (*)(Render::IHyprRenderer*, PHLWINDOW, PHLMONITOR, const Time::steady_tp&, bool, Render::eRenderPassMode, bool, bool);
-using RenderLayerFn = void (*)(Render::IHyprRenderer*, PHLLS, PHLMONITOR, const Time::steady_tp&, bool, bool);
-using WindowOpaqueFn = bool (*)(Desktop::View::CWindow*);
+using RenderPassRenderFn = CRegion (*)(Render::CRenderPass*, Render::CRenderContext&, const CRegion&);
+using RenderWindowFn = void (*)(Render::IHyprRenderer*, Render::CRenderContext&, PHLWINDOW, PHLMONITOR, const Render::SWindowRenderPresentation&,
+                                const Time::steady_tp&, bool, Render::eRenderPassMode, bool, bool);
+using RenderLayerFn = void (*)(Render::IHyprRenderer*, Render::CRenderContext&, PHLLS, PHLMONITOR, const Time::steady_tp&, bool, bool, bool);
+using WindowOpaqueFn = bool (*)(Desktop::View::CWindowPresentation*);
 
 static RenderPassRenderFn g_originalRenderPassRender = nullptr;
 static RenderWindowFn g_originalRenderWindow = nullptr;
@@ -50,6 +55,15 @@ static SLayerGlassState* layerStateFor(PHLLS layer);
 static CGlassDecoration* glassDecorationFor(PHLWINDOW window);
 static void refreshMatchers();
 
+static float layerFadeAlpha(PHLLS layer) {
+    if (!layer)
+        return 0.0F;
+    const auto key = layer->alphaGenericToKey(Desktop::View::IAlphaModifiable::ALPHA_MODIFIABLE_FADE);
+    if (!key)
+        return 1.0F;
+    return layer->alpha().value();
+}
+
 static bool damageIntersectsBox(const CRegion& damage, const CBox& box) {
     bool intersects = false;
     damage.forEachRect([&](const pixman_box32_t& rect) {
@@ -62,7 +76,8 @@ static bool damageIntersectsBox(const CRegion& damage, const CBox& box) {
     return intersects;
 }
 
-static CRegion damageWithGlassBoxes(Render::CRenderPass* self, const CRegion& damage, bool& hasGlass, std::vector<CBox>& lastBoxes) {
+static CRegion damageWithGlassBoxes(Render::CRenderPass* self, Render::CRenderContext& ctx, const CRegion& damage, bool& hasGlass,
+                                    std::vector<CBox>& lastBoxes) {
     auto expandedDamage = damage.copy();
     std::vector<CBox> currentBoxes;
     currentBoxes.reserve(self->m_passElements.size());
@@ -74,8 +89,8 @@ static CRegion damageWithGlassBoxes(Render::CRenderPass* self, const CRegion& da
             continue;
 
         hasGlass = true;
-        const auto sampleBox = glass ? glass->boundingBox() : layerGlass->boundingBox();
-        const auto effectBox = glass ? glass->effectBox() : layerGlass->effectBox();
+        const auto sampleBox = glass ? glass->boundingBox(ctx) : layerGlass->boundingBox(ctx);
+        const auto effectBox = glass ? glass->effectBox(ctx) : layerGlass->effectBox(ctx);
         if (!sampleBox || !effectBox)
             continue;
 
@@ -102,15 +117,13 @@ void notifyError(std::string_view message) {
         HyprlandAPI::addNotification(g_pluginHandle, fullMessage, CHyprColor(0xFFFF3355), 8000);
 }
 
-static CRegion hookRenderPassRender(Render::CRenderPass* self, const CRegion& damage) {
+static CRegion hookRenderPassRender(Render::CRenderPass* self, Render::CRenderContext& ctx, const CRegion& damage) {
     if (g_state && g_pluginHandle && enabled()) {
         const float opacity = windowOpacity();
         const float matchedLayerOpacity = layerOpacity();
         for (auto& elementData : self->m_passElements) {
             auto* surface = dynamic_cast<CSurfacePassElement*>(elementData.element.get());
             if (surface && surface->m_data.pWindow && !isExcludedWindow(surface->m_data.pWindow)) {
-                // LiquidGlass provides its own sampled blur. Leaving Hyprland's
-                // surface blur enabled can make blur:xray show wallpaper only.
                 surface->m_data.blur = false;
 
                 if (opacity < 0.999F)
@@ -127,16 +140,16 @@ static CRegion hookRenderPassRender(Render::CRenderPass* self, const CRegion& da
     }
 
     if (g_state && g_pluginHandle && enabled()) {
-        const auto monitor = g_pHyprRenderer->m_renderData.pMonitor.lock();
+        const auto monitor = ctx.m_data.pMonitor.lock();
         auto& lastBoxes = g_state->lastGlassBoxes[reinterpret_cast<uintptr_t>(monitor.get())];
         const bool hadGlass = !lastBoxes.empty();
         bool hasGlass = false;
-        auto expandedDamage = damageWithGlassBoxes(self, damage, hasGlass, lastBoxes);
+        auto expandedDamage = damageWithGlassBoxes(self, ctx, damage, hasGlass, lastBoxes);
         if (hasGlass || hadGlass)
-            return g_originalRenderPassRender(self, expandedDamage);
+            return g_originalRenderPassRender(self, ctx, expandedDamage);
     }
 
-    return g_originalRenderPassRender(self, damage);
+    return g_originalRenderPassRender(self, ctx, damage);
 }
 
 static bool rendersMainPass(Render::eRenderPassMode mode) {
@@ -144,49 +157,62 @@ static bool rendersMainPass(Render::eRenderPassMode mode) {
 }
 
 static float effectiveWindowAlpha(PHLWINDOW window) {
-    return window->effectiveAlpha();
+    return window->presentation().alphaTotal();
 }
 
 static bool shouldInjectFullscreenGlass(PHLWINDOW window, PHLMONITOR monitor, Render::eRenderPassMode mode, bool standalone) {
-    return g_state && g_pluginHandle && enabled() && window && monitor && !standalone && rendersMainPass(mode) && window->m_isMapped && !window->isHidden() &&
+    return g_state && g_pluginHandle && enabled() && window && monitor && !standalone && rendersMainPass(mode) && window->mapped() && !window->isHidden() &&
            Fullscreen::controller()->isFullscreen(window, Fullscreen::FSMODE_FULLSCREEN) && !isExcludedWindow(window);
 }
 
-static void hookRendererRenderWindow(Render::IHyprRenderer* self, PHLWINDOW window, PHLMONITOR monitor, const Time::steady_tp& time, bool decorate,
+static void hookRendererRenderWindow(Render::IHyprRenderer* self, Render::CRenderContext& ctx, PHLWINDOW window, PHLMONITOR monitor,
+                                     const Render::SWindowRenderPresentation& presentation, const Time::steady_tp& time, bool decorate,
                                      Render::eRenderPassMode mode, bool ignorePosition, bool standalone) {
     if (shouldInjectFullscreenGlass(window, monitor, mode, standalone)) {
         const float alpha = effectiveWindowAlpha(window);
         if (alpha > 0.001F) {
-            if (auto* decoration = glassDecorationFor(window))
-                self->m_renderPass.add(makeUnique<CGlassPassElement>(CGlassPassElement::SGlassPassData{decoration, alpha}));
+            if (auto* decoration = glassDecorationFor(window)) {
+                auto* pass = ctx.m_currentPass ? ctx.m_currentPass : &ctx.m_pass;
+                pass->add(makeUnique<CGlassPassElement>(CGlassPassElement::SGlassPassData{decoration, alpha}));
+            }
         }
     }
 
-    g_originalRenderWindow(self, window, monitor, time, decorate, mode, ignorePosition, standalone);
+    g_originalRenderWindow(self, ctx, window, monitor, presentation, time, decorate, mode, ignorePosition, standalone);
 }
 
 static bool shouldInjectLayerGlass(PHLLS layer, PHLMONITOR monitor, bool popups, bool lockscreen) {
-    if (!g_state || !g_pluginHandle || !enabled() || !layer || !monitor || popups || lockscreen || !layer->visible() || layer->alpha().value() <= 0.001F ||
+    if (!g_state || !g_pluginHandle || !enabled() || !layer || !monitor || popups || lockscreen || (!layer->mapped() || layer->isHiddenByFullscreen(monitor)) || layerFadeAlpha(layer) <= 0.001F ||
         !isIncludedLayer(layer))
         return false;
 
     return !isFullscreenLayerOverlay(layer, monitor);
 }
 
-static void hookRendererRenderLayer(Render::IHyprRenderer* self, PHLLS layer, PHLMONITOR monitor, const Time::steady_tp& time, bool popups, bool lockscreen) {
+static void hookRendererRenderLayer(Render::IHyprRenderer* self, Render::CRenderContext& ctx, PHLLS layer, PHLMONITOR monitor, const Time::steady_tp& time,
+                                    bool popups, bool lockscreen, bool workspaceScene) {
     if (shouldInjectLayerGlass(layer, monitor, popups, lockscreen)) {
-        if (auto* state = layerStateFor(layer))
-            self->m_renderPass.add(makeUnique<CLayerGlassPassElement>(CLayerGlassPassElement::SLayerGlassPassData{layer, state, layer->alpha().value()}));
+        if (auto* state = layerStateFor(layer)) {
+            auto* pass = ctx.m_currentPass ? ctx.m_currentPass : &ctx.m_pass;
+            pass->add(makeUnique<CLayerGlassPassElement>(CLayerGlassPassElement::SLayerGlassPassData{layer, state, layerFadeAlpha(layer)}));
+        }
     }
 
-    g_originalRenderLayer(self, layer, monitor, time, popups, lockscreen);
+    g_originalRenderLayer(self, ctx, layer, monitor, time, popups, lockscreen, workspaceScene);
 }
 
-static bool hookWindowOpaque(Desktop::View::CWindow* window) {
-    if (g_state && g_pluginHandle && enabled() && windowOpacity() < 0.999F && !isExcludedWindow(window->m_self.lock()))
-        return false;
+static bool hookWindowOpaque(Desktop::View::CWindowPresentation* presentation) {
+    if (g_state && g_pluginHandle && enabled() && windowOpacity() < 0.999F) {
+        for (const auto& window : Desktop::windowState()->windows()) {
+            if (window && &window->presentation() == presentation) {
+                if (!isExcludedWindow(window))
+                    return false;
+                break;
+            }
+        }
+    }
 
-    return g_originalWindowOpaque(window);
+    return g_originalWindowOpaque(presentation);
 }
 
 static std::string_view trim(std::string_view value) {
@@ -238,8 +264,8 @@ static bool isExcludedWindow(PHLWINDOW window) {
         return false;
 
     const bool excludedByTag = window->m_ruleApplicator && window->m_ruleApplicator->m_tagKeeper.isTagged(NO_GLASS_WINDOW_TAG);
-    return excludedByTag || cachedListContains(g_state->excludedClasses, window->m_class) ||
-           cachedListContains(g_state->excludedClasses, window->m_initialClass);
+    return excludedByTag || cachedListContains(g_state->excludedClasses, window->metadata().appID()) ||
+           cachedListContains(g_state->excludedClasses, window->metadata().initialAppID());
 }
 
 static bool isIncludedLayer(PHLLS layer) {
@@ -315,14 +341,14 @@ static CFunctionHook* installHook(const std::string& demangledNeedle, const std:
 }
 
 static bool hasDecoration(PHLWINDOW window) {
-    return std::ranges::any_of(window->m_windowDecorations, [](const auto& decoration) { return decoration && decoration->getDisplayName() == "LiquidGlass"; });
+    return std::ranges::any_of(window->presentation().decorations(), [](const auto& decoration) { return decoration && decoration->getDisplayName() == "LiquidGlass"; });
 }
 
 static CGlassDecoration* glassDecorationFor(PHLWINDOW window) {
     if (!window)
         return nullptr;
 
-    for (const auto& decoration : window->m_windowDecorations) {
+    for (const auto& decoration : window->presentation().decorations()) {
         if (decoration && decoration->getDisplayName() == "LiquidGlass")
             return dynamic_cast<CGlassDecoration*>(decoration.get());
     }
@@ -334,7 +360,7 @@ static void removeWindow(PHLWINDOW window) {
     if (!window)
         return;
 
-    for (const auto& decoration : window->m_windowDecorations) {
+    for (const auto& decoration : window->presentation().decorations()) {
         if (decoration && decoration->getDisplayName() == "LiquidGlass") {
             HyprlandAPI::removeWindowDecoration(g_pluginHandle, decoration.get());
             break;
@@ -346,7 +372,7 @@ static void addWindow(PHLWINDOW window) {
     if (!window || isExcludedWindow(window) || hasDecoration(window))
         return;
 
-    auto decoration = makeUnique<CGlassDecoration>(window);
+    auto decoration = makeShared<CGlassDecoration>(window);
     HyprlandAPI::addWindowDecoration(g_pluginHandle, window, std::move(decoration));
 }
 
@@ -409,7 +435,7 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
     g_state->renderLayerHook = installHook("Render::IHyprRenderer::renderLayer(", "renderLayer", reinterpret_cast<void*>(hookRendererRenderLayer),
                                            reinterpret_cast<void**>(&g_originalRenderLayer));
     g_state->windowOpaqueHook =
-        installHook("Desktop::View::CWindow::opaque(", "opaque", reinterpret_cast<void*>(hookWindowOpaque), reinterpret_cast<void**>(&g_originalWindowOpaque));
+        installHook("Desktop::View::CWindowPresentation::opaque(", "opaque", reinterpret_cast<void*>(hookWindowOpaque), reinterpret_cast<void**>(&g_originalWindowOpaque));
 
     g_state->listeners.emplace_back(Event::bus()->m_events.window.open.listen([](PHLWINDOW window) { syncWindow(window); }));
     g_state->listeners.emplace_back(Event::bus()->m_events.window.class_.listen([](PHLWINDOW window) { syncWindow(window); }));
@@ -432,8 +458,10 @@ APICALL EXPORT void PLUGIN_EXIT() {
     if (!g_state)
         return;
 
-    g_pHyprRenderer->m_renderPass.removeAllOfType("CGlassPassElement");
-    g_pHyprRenderer->m_renderPass.removeAllOfType("CLayerGlassPassElement");
+    if (g_pHyprRenderer) {
+        g_pHyprRenderer->context().m_pass.removeAllOfType("CGlassPassElement");
+        g_pHyprRenderer->context().m_pass.removeAllOfType("CLayerGlassPassElement");
+    }
     g_state->shaderManager.destroy();
     g_state.reset();
     clearConfigValues();

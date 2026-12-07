@@ -15,13 +15,13 @@ class CLayerGlassPassElement : public IPassElement {
 
     explicit CLayerGlassPassElement(const SLayerGlassPassData& data);
 
-    std::vector<UP<IPassElement>> draw() override;
-    bool needsLiveBlur() override;
-    bool needsPrecomputeBlur() override;
-    bool disableSimplification() override;
-    bool undiscardable() override;
-    std::optional<CBox> boundingBox() override;
-    std::optional<CBox> effectBox();
+    std::vector<UP<IPassElement>> draw(Render::CRenderContext& ctx) override;
+    bool needsLiveBlur(Render::CRenderContext& ctx) override;
+    bool needsPrecomputeBlur(Render::CRenderContext& ctx) override;
+    bool disableSimplification(Render::CRenderContext& ctx) override;
+    bool undiscardable(Render::CRenderContext& ctx) override;
+    std::optional<CBox> boundingBox(Render::CRenderContext& ctx) override;
+    std::optional<CBox> effectBox(Render::CRenderContext& ctx);
     ePassElementType type() override;
 
     const char* passName() override {

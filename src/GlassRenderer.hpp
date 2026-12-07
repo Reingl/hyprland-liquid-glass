@@ -1,6 +1,7 @@
 #pragma once
 
 #include <hyprland/src/helpers/math/Math.hpp>
+#include <hyprland/src/render/Context.hpp>
 #include <hyprland/src/render/Framebuffer.hpp>
 #include <hyprland/src/render/Texture.hpp>
 
@@ -15,7 +16,7 @@ bool sampleBackground(SP<Render::IFramebuffer>& sampleFramebuffer, SP<Render::IF
                       int downscale);
 void blurBackground(SP<Render::IFramebuffer> sampleFramebuffer, SP<Render::IFramebuffer>& tempFramebuffer, float radius, int iterations,
                     GLuint callerFramebufferID, int viewportWidth, int viewportHeight);
-void applyGlassEffect(SP<Render::IFramebuffer> sampleFramebuffer, SP<Render::IFramebuffer> targetFramebuffer, CBox& rawBox, CBox& transformedBox, float alpha,
-                      float cornerRadius, const Vector2D& paddingRatio);
+void applyGlassEffect(Render::CRenderContext& ctx, SP<Render::IFramebuffer> sampleFramebuffer, SP<Render::IFramebuffer> targetFramebuffer, CBox& rawBox,
+                      CBox& transformedBox, float alpha, float cornerRadius, const Vector2D& paddingRatio);
 
 } // namespace LiquidGlass::GlassRenderer

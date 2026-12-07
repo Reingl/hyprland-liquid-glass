@@ -1,6 +1,6 @@
 #pragma once
 
-#include <hyprland/src/desktop/view/Window.hpp>
+#include <hyprland/src/desktop/view/window/Window.hpp>
 #include <hyprland/src/render/Framebuffer.hpp>
 #include <hyprland/src/render/decorations/IHyprWindowDecoration.hpp>
 
@@ -11,7 +11,7 @@ class CGlassDecoration : public IHyprWindowDecoration {
 
     SDecorationPositioningInfo getPositioningInfo() override;
     void onPositioningReply(const SDecorationPositioningReply& reply) override;
-    void draw(PHLMONITOR monitor, float const& alpha) override;
+    void draw(Render::CRenderContext& ctx, PHLMONITOR monitor, float const& alpha, const Render::SWindowRenderPresentation& presentation) override;
     eDecorationType getDecorationType() override;
     void updateWindow(PHLWINDOW window) override;
     void damageEntire() override;
@@ -20,7 +20,7 @@ class CGlassDecoration : public IHyprWindowDecoration {
     std::string getDisplayName() override;
 
     [[nodiscard]] PHLWINDOW owner();
-    void renderPass(PHLMONITOR monitor, float alpha);
+    void renderPass(Render::CRenderContext& ctx, PHLMONITOR monitor, float alpha);
 
   private:
     PHLWINDOWREF m_window;

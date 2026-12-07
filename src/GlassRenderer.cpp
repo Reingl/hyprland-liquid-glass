@@ -172,8 +172,8 @@ void blurBackground(SP<Render::IFramebuffer> sampleFramebuffer, SP<Render::IFram
     g_pHyprOpenGL->setViewport(0, 0, viewportWidth, viewportHeight);
 }
 
-void applyGlassEffect(SP<Render::IFramebuffer> sampleFramebuffer, SP<Render::IFramebuffer> targetFramebuffer, CBox& rawBox, CBox& transformedBox, float alpha,
-                      float cornerRadius, const Vector2D& paddingRatio) {
+void applyGlassEffect(Render::CRenderContext& ctx, SP<Render::IFramebuffer> sampleFramebuffer, SP<Render::IFramebuffer> targetFramebuffer, CBox& rawBox,
+                      CBox& transformedBox, float alpha, float cornerRadius, const Vector2D& paddingRatio) {
     if (!sampleFramebuffer || !targetFramebuffer)
         return;
 
@@ -184,12 +184,12 @@ void applyGlassEffect(SP<Render::IFramebuffer> sampleFramebuffer, SP<Render::IFr
     auto& shaderManager = g_state->shaderManager;
     const auto& uniforms = shaderManager.glassUniforms;
 
-    const auto monitor = g_pHyprRenderer->m_renderData.pMonitor.lock();
+    const auto monitor = ctx.m_data.pMonitor.lock();
     if (!monitor)
         return;
 
     const auto transform = Math::wlTransformToHyprutils(Math::invertTransform(monitor->m_transform));
-    Mat3x3 glMatrix = g_pHyprRenderer->projectBoxToTarget(rawBox, transform);
+    Mat3x3 glMatrix = g_pHyprRenderer->projectBoxToTarget(ctx, rawBox, transform);
     glMatrix.transpose();
 
     glBindFramebuffer(GL_FRAMEBUFFER, targetGL->getFBID());
@@ -224,9 +224,9 @@ void applyGlassEffect(SP<Render::IFramebuffer> sampleFramebuffer, SP<Render::IFr
     shader->setUniformFloat(SHADER_BRIGHTNESS, std::clamp(configFloat(CFG_BRIGHTNESS, DEFAULT_BRIGHTNESS), 0.0F, 2.0F));
 
     glBindVertexArray(static_cast<GLuint>(shader->getUniformLocation(SHADER_SHADER_VAO)));
-    g_pHyprOpenGL->scissor(rawBox);
+    g_pHyprOpenGL->scissor(ctx, rawBox);
     glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
-    g_pHyprOpenGL->scissor(nullptr);
+    g_pHyprOpenGL->scissor(ctx, nullptr);
 }
 
 } // namespace LiquidGlass::GlassRenderer

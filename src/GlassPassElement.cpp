@@ -4,6 +4,7 @@
 #include "GlassRenderer.hpp"
 #include "WindowGeometry.hpp"
 
+#include <hyprland/src/render/Context.hpp>
 #include <hyprland/src/render/OpenGL.hpp>
 #include <hyprland/src/render/Renderer.hpp>
 
@@ -11,17 +12,17 @@ using namespace Render::GL;
 
 CGlassPassElement::CGlassPassElement(const SGlassPassData& data) : m_data(data) {}
 
-std::vector<UP<IPassElement>> CGlassPassElement::draw() {
+std::vector<UP<IPassElement>> CGlassPassElement::draw(Render::CRenderContext& ctx) {
     if (!m_data.decoration)
         return {};
 
-    m_data.decoration->renderPass(g_pHyprRenderer->m_renderData.pMonitor.lock(), m_data.alpha);
+    m_data.decoration->renderPass(ctx, ctx.m_data.pMonitor.lock(), m_data.alpha);
     return {};
 }
 
-std::optional<CBox> CGlassPassElement::boundingBox() {
-    auto box = effectBox();
-    const auto monitor = g_pHyprRenderer->m_renderData.pMonitor.lock();
+std::optional<CBox> CGlassPassElement::boundingBox(Render::CRenderContext& ctx) {
+    auto box = effectBox(ctx);
+    const auto monitor = ctx.m_data.pMonitor.lock();
     if (!box || !monitor)
         return std::nullopt;
 
@@ -29,28 +30,28 @@ std::optional<CBox> CGlassPassElement::boundingBox() {
     return box;
 }
 
-std::optional<CBox> CGlassPassElement::effectBox() {
+std::optional<CBox> CGlassPassElement::effectBox(Render::CRenderContext& ctx) {
     if (!m_data.decoration)
         return std::nullopt;
 
     const auto owner = m_data.decoration->owner();
-    const auto monitor = g_pHyprRenderer->m_renderData.pMonitor.lock();
+    const auto monitor = ctx.m_data.pMonitor.lock();
     return LiquidGlass::WindowGeometry::computeWindowBox(owner, monitor);
 }
 
-bool CGlassPassElement::needsLiveBlur() {
+bool CGlassPassElement::needsLiveBlur(Render::CRenderContext& ctx) {
     return false;
 }
 
-bool CGlassPassElement::needsPrecomputeBlur() {
+bool CGlassPassElement::needsPrecomputeBlur(Render::CRenderContext& ctx) {
     return false;
 }
 
-bool CGlassPassElement::disableSimplification() {
+bool CGlassPassElement::disableSimplification(Render::CRenderContext& ctx) {
     return false;
 }
 
-bool CGlassPassElement::undiscardable() {
+bool CGlassPassElement::undiscardable(Render::CRenderContext& ctx) {
     return false;
 }
 

@@ -7,7 +7,7 @@
 namespace LiquidGlass::LayerGeometry {
 
 [[nodiscard]] inline std::optional<CBox> computeLayerBox(PHLLS layer, PHLMONITOR monitor) {
-    if (!layer || !monitor || !layer->visible())
+    if (!layer || !monitor || (!layer->mapped() || layer->isHiddenByFullscreen(monitor)))
         return std::nullopt;
 
     auto box = layer->surfaceLogicalBox();

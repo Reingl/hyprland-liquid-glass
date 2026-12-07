@@ -2,6 +2,8 @@
 
 #include <algorithm>
 
+#include <hyprland/src/desktop/view/window/WindowPresentation.hpp>
+#include <hyprland/src/render/Context.hpp>
 #include <hyprland/src/render/OpenGL.hpp>
 #include <hyprland/src/render/Renderer.hpp>
 #include <hyprutils/math/Misc.hpp>
@@ -26,21 +28,23 @@ SDecorationPositioningInfo CGlassDecoration::getPositioningInfo() {
 
 void CGlassDecoration::onPositioningReply(const SDecorationPositioningReply&) {}
 
-void CGlassDecoration::draw(PHLMONITOR, float const& alpha) {
+void CGlassDecoration::draw(Render::CRenderContext& ctx, PHLMONITOR, float const& alpha, const Render::SWindowRenderPresentation&) {
     if (!LiquidGlass::g_state || !LiquidGlass::enabled())
         return;
 
     if (alpha <= 0.001F)
         return;
 
-    g_pHyprRenderer->m_renderPass.add(makeUnique<CGlassPassElement>(CGlassPassElement::SGlassPassData{this, alpha}));
+    auto* pass = ctx.m_currentPass ? ctx.m_currentPass : &ctx.m_pass;
+    pass->add(makeUnique<CGlassPassElement>(CGlassPassElement::SGlassPassData{this, alpha}));
 
     const auto window = m_window.lock();
     if (!window)
         return;
 
     const auto workspace = window->m_workspace;
-    const bool workspaceAnimating = workspace && !window->m_pinned && workspace->m_renderOffset->isBeingAnimated();
+    const bool isPinned = (window->m_state & Desktop::View::WINDOW_STATE_PINNED) != Desktop::View::WINDOW_STATE_NONE;
+    const bool workspaceAnimating = workspace && !isPinned && workspace->m_renderOffset->isBeingAnimated();
     if (workspaceAnimating)
         damageEntire();
 
@@ -57,7 +61,7 @@ PHLWINDOW CGlassDecoration::owner() {
     return m_window.lock();
 }
 
-void CGlassDecoration::renderPass(PHLMONITOR monitor, float alpha) {
+void CGlassDecoration::renderPass(Render::CRenderContext& ctx, PHLMONITOR monitor, float alpha) {
     if (!LiquidGlass::g_state || !LiquidGlass::enabled())
         return;
 
@@ -70,7 +74,7 @@ void CGlassDecoration::renderPass(PHLMONITOR monitor, float alpha) {
         return;
 
     const auto window = m_window.lock();
-    if (!window || !monitor || !g_pHyprRenderer->m_renderData.currentFB)
+    if (!window || !monitor || !ctx.m_data.currentFB)
         return;
 
     auto box = LiquidGlass::WindowGeometry::computeWindowBox(window, monitor);
@@ -87,7 +91,7 @@ void CGlassDecoration::renderPass(PHLMONITOR monitor, float alpha) {
     const auto blurStrength = std::clamp(LiquidGlass::configFloat(LiquidGlass::CFG_BLUR_STRENGTH, LiquidGlass::DEFAULT_BLUR_STRENGTH), 0.0F, 4.0F);
     const int downscale = blurStrength >= LiquidGlass::GlassRenderer::BLUR_DOWNSCALE_THRESHOLD ? LiquidGlass::GlassRenderer::BLUR_DOWNSCALE_MAX : 1;
 
-    auto source = g_pHyprRenderer->m_renderData.currentFB;
+    auto source = ctx.m_data.currentFB;
     if (!LiquidGlass::GlassRenderer::sampleBackground(m_sampleFramebuffer, source, transformedBox, m_samplePaddingRatio, downscale))
         return;
     auto* sourceGL = GLFB(source);
@@ -103,9 +107,9 @@ void CGlassDecoration::renderPass(PHLMONITOR monitor, float alpha) {
                                                viewportHeight);
 
     const float monitorScale = monitor->m_scale;
-    const float cornerRadius = window->rounding() * monitorScale;
+    const float cornerRadius = window->presentation().rounding() * monitorScale;
 
-    LiquidGlass::GlassRenderer::applyGlassEffect(m_sampleFramebuffer, source, windowBox, transformedBox, alpha, cornerRadius, m_samplePaddingRatio);
+    LiquidGlass::GlassRenderer::applyGlassEffect(ctx, m_sampleFramebuffer, source, windowBox, transformedBox, alpha, cornerRadius, m_samplePaddingRatio);
 }
 
 eDecorationType CGlassDecoration::getDecorationType() {
@@ -123,9 +127,10 @@ void CGlassDecoration::damageEntire() {
 
     const auto workspace = window->m_workspace;
     auto box = window->getWindowMainSurfaceBox();
-    if (workspace && workspace->m_renderOffset->isBeingAnimated() && !window->m_pinned)
+    const bool isPinned = (window->m_state & Desktop::View::WINDOW_STATE_PINNED) != Desktop::View::WINDOW_STATE_NONE;
+    if (workspace && workspace->m_renderOffset->isBeingAnimated() && !isPinned)
         box.translate(workspace->m_renderOffset->value());
-    box.translate(window->m_floatingOffset);
+    box.translate(window->presentation().floatingOffset());
 
     const auto monitor = window->m_monitor.lock();
     const float scale = monitor ? monitor->m_scale : 1.0F;

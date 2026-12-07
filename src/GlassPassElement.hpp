@@ -13,13 +13,13 @@ class CGlassPassElement : public IPassElement {
 
     explicit CGlassPassElement(const SGlassPassData& data);
 
-    std::vector<UP<IPassElement>> draw() override;
-    bool needsLiveBlur() override;
-    bool needsPrecomputeBlur() override;
-    std::optional<CBox> boundingBox() override;
-    std::optional<CBox> effectBox();
-    bool disableSimplification() override;
-    bool undiscardable() override;
+    std::vector<UP<IPassElement>> draw(Render::CRenderContext& ctx) override;
+    bool needsLiveBlur(Render::CRenderContext& ctx) override;
+    bool needsPrecomputeBlur(Render::CRenderContext& ctx) override;
+    std::optional<CBox> boundingBox(Render::CRenderContext& ctx) override;
+    std::optional<CBox> effectBox(Render::CRenderContext& ctx);
+    bool disableSimplification(Render::CRenderContext& ctx) override;
+    bool undiscardable(Render::CRenderContext& ctx) override;
     ePassElementType type() override;
 
     const char* passName() override {

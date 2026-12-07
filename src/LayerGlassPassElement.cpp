@@ -2,6 +2,7 @@
 
 #include <algorithm>
 
+#include <hyprland/src/render/Context.hpp>
 #include <hyprland/src/render/OpenGL.hpp>
 #include <hyprland/src/render/Renderer.hpp>
 #include <hyprutils/math/Misc.hpp>
@@ -14,7 +15,7 @@ using namespace Render::GL;
 
 CLayerGlassPassElement::CLayerGlassPassElement(const SLayerGlassPassData& data) : m_data(data) {}
 
-std::vector<UP<IPassElement>> CLayerGlassPassElement::draw() {
+std::vector<UP<IPassElement>> CLayerGlassPassElement::draw(Render::CRenderContext& ctx) {
     if (!LiquidGlass::g_state || !LiquidGlass::enabled() || !m_data.layer || !m_data.state)
         return {};
 
@@ -27,8 +28,8 @@ std::vector<UP<IPassElement>> CLayerGlassPassElement::draw() {
     if (!shaderManager.initialized())
         return {};
 
-    const auto monitor = g_pHyprRenderer->m_renderData.pMonitor.lock();
-    if (!monitor || !g_pHyprRenderer->m_renderData.currentFB)
+    const auto monitor = ctx.m_data.pMonitor.lock();
+    if (!monitor || !ctx.m_data.currentFB)
         return {};
 
     auto box = LiquidGlass::LayerGeometry::computeLayerBox(m_data.layer, monitor);
@@ -45,7 +46,7 @@ std::vector<UP<IPassElement>> CLayerGlassPassElement::draw() {
     const auto blurStrength = std::clamp(LiquidGlass::configFloat(LiquidGlass::CFG_BLUR_STRENGTH, LiquidGlass::DEFAULT_BLUR_STRENGTH), 0.0F, 4.0F);
     const int downscale = blurStrength >= LiquidGlass::GlassRenderer::BLUR_DOWNSCALE_THRESHOLD ? LiquidGlass::GlassRenderer::BLUR_DOWNSCALE_MAX : 1;
 
-    auto source = g_pHyprRenderer->m_renderData.currentFB;
+    auto source = ctx.m_data.currentFB;
     if (!LiquidGlass::GlassRenderer::sampleBackground(m_data.state->sampleFramebuffer, source, transformedBox, m_data.state->samplePaddingRatio, downscale))
         return {};
     auto* sourceGL = GLFB(source);
@@ -61,14 +62,14 @@ std::vector<UP<IPassElement>> CLayerGlassPassElement::draw() {
                                                sourceGL->getFBID(), viewportWidth, viewportHeight);
 
     const float cornerRadius = LiquidGlass::layerCornerRadius() * monitor->m_scale;
-    LiquidGlass::GlassRenderer::applyGlassEffect(m_data.state->sampleFramebuffer, source, layerBox, transformedBox, alpha, cornerRadius,
+    LiquidGlass::GlassRenderer::applyGlassEffect(ctx, m_data.state->sampleFramebuffer, source, layerBox, transformedBox, alpha, cornerRadius,
                                                  m_data.state->samplePaddingRatio);
     return {};
 }
 
-std::optional<CBox> CLayerGlassPassElement::boundingBox() {
-    auto box = effectBox();
-    const auto monitor = g_pHyprRenderer->m_renderData.pMonitor.lock();
+std::optional<CBox> CLayerGlassPassElement::boundingBox(Render::CRenderContext& ctx) {
+    auto box = effectBox(ctx);
+    const auto monitor = ctx.m_data.pMonitor.lock();
     if (!box || !monitor)
         return std::nullopt;
 
@@ -76,27 +77,27 @@ std::optional<CBox> CLayerGlassPassElement::boundingBox() {
     return box;
 }
 
-std::optional<CBox> CLayerGlassPassElement::effectBox() {
+std::optional<CBox> CLayerGlassPassElement::effectBox(Render::CRenderContext& ctx) {
     if (!m_data.layer)
         return std::nullopt;
 
-    const auto monitor = g_pHyprRenderer->m_renderData.pMonitor.lock();
+    const auto monitor = ctx.m_data.pMonitor.lock();
     return LiquidGlass::LayerGeometry::computeLayerBox(m_data.layer, monitor);
 }
 
-bool CLayerGlassPassElement::needsLiveBlur() {
+bool CLayerGlassPassElement::needsLiveBlur(Render::CRenderContext& ctx) {
     return false;
 }
 
-bool CLayerGlassPassElement::needsPrecomputeBlur() {
+bool CLayerGlassPassElement::needsPrecomputeBlur(Render::CRenderContext& ctx) {
     return false;
 }
 
-bool CLayerGlassPassElement::disableSimplification() {
+bool CLayerGlassPassElement::disableSimplification(Render::CRenderContext& ctx) {
     return false;
 }
 
-bool CLayerGlassPassElement::undiscardable() {
+bool CLayerGlassPassElement::undiscardable(Render::CRenderContext& ctx) {
     return false;
 }
 
